@@ -1,0 +1,6 @@
+[submodule "mod/sf64"]
+	path = mod/sf64
+	url = https://github.com/sonicdcer/sf64
+[submodule "mod/Starfox64RecompSyms"]
+	path = mod/Starfox64RecompSyms
+	url = https://github.com/sonicdcer/Starfox64RecompSyms

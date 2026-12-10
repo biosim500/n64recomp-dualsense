@@ -1,0 +1,64 @@
+[manifest]
+id = "sf64_dualsense"
+version = "0.3.0"
+display_name = "DualSense Features"
+description = """
+Gatilhos adaptativos, lightbar e vibracao por evento para o DualSense (PS5).
+
+R2/L2: resistencia de boost e freio; parede dura quando o medidor esgota; turbina vibrando ao acelerar.
+Lightbar: cor do escudo (verde > amarelo > vermelho), pisca ao levar dano e quando abatido.
+Vibracao: tiros, dano proporcional e smart bomb.
+
+Requer o DualSense conectado (USB recomendado)."""
+short_description = "Gatilhos adaptativos, lightbar e vibracao para DualSense."
+authors = [ "biosim" ]
+game_id = "sf64"
+minimum_recomp_version = "1.0.0"
+dependencies = [ ]
+
+native_libraries = [
+    { name = "n64recomp_dualsense", funcs = [ "ds_set_intensity", "ds_set_trigger", "ds_set_lightbar", "ds_rumble", "ds_commit", "ds_is_connected", "ds_haptics_enable", "ds_haptics_available", "ds_haptic", "ds_haptic_loop" ] }
+]
+
+[inputs]
+elf_path = "build/mod.elf"
+mod_filename = "sf64_dualsense"
+func_reference_syms_file = "Starfox64RecompSyms/sf64.us.rev1.syms.toml"
+data_reference_syms_files = [ "Starfox64RecompSyms/sf64.us.rev1.datasyms.toml" ]
+additional_files = [ ]
+
+[[manifest.config_options]]
+id = "trigger_layout"
+name = "Gatilhos adaptativos"
+description = "Qual gatilho e o boost e qual e o freio. Ajuste conforme seu mapeamento de controles."
+type = "Enum"
+options = [ "R2 boost / L2 freio", "L2 boost / R2 freio", "Desligado" ]
+default = "R2 boost / L2 freio"
+
+[[manifest.config_options]]
+id = "vibration_mode"
+name = "Vibracao"
+description = "HD usa os atuadores do DualSense via audio USB (precisa de cabo). Simples usa a vibracao classica. Se o HD nao estiver disponivel, cai para Simples sozinho."
+type = "Enum"
+options = [ "HD (atuadores)", "Simples" ]
+default = "HD (atuadores)"
+
+[[manifest.config_options]]
+id = "intensity"
+name = "Intensidade"
+description = "Forca dos gatilhos e da vibracao do mod."
+type = "Number"
+min = 0
+max = 100
+step = 5
+precision = 0
+percent = true
+default = 100
+
+[[manifest.config_options]]
+id = "lightbar"
+name = "Lightbar"
+description = "Usar a lightbar para mostrar o escudo."
+type = "Enum"
+options = [ "Ligada", "Desligada" ]
+default = "Ligada"

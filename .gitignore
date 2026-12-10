@@ -1,0 +1,21 @@
+# Arquivos gerados
+mod/build/
+*.o
+*.d
+*.elf
+*.nrm
+*.dll
+*.exe
+*.log
+
+# Ferramentas baixadas pelo build.ps1 e material de referencia
+tools/
+_ref/
+
+# Nunca versionar ROMs ou arquivos do jogo
+*.z64
+*.n64
+*.v64
+
+# Editor
+.vscode/settings.json
