@@ -6,7 +6,7 @@
 //   native_libraries = [ { name = "n64recomp_dualsense", funcs = [ "ds_set_intensity", "ds_set_trigger",
 //       "ds_set_lightbar", "ds_rumble", "ds_commit", "ds_is_connected",
 //       "ds_haptics_enable", "ds_haptics_available", "ds_haptic", "ds_haptic_loop",
-//       "ds_speaker_config", "ds_speaker_available", "ds_speaker_push" ] } ]
+//       "ds_speaker_config", "ds_speaker_available", "ds_speaker_push", "ds_event" ] } ]
 
 #include "modding.h"
 
@@ -29,6 +29,10 @@ RECOMP_IMPORT(".", void ds_haptic_loop(int slot, int sides, int freq_hz, int amp
 RECOMP_IMPORT(".", void ds_speaker_config(int enabled, int volume, int output));
 RECOMP_IMPORT(".", int ds_speaker_available(void));
 RECOMP_IMPORT(".", void ds_speaker_push(void* stereo_s16, int frames, int sample_rate));
+
+// Gravador de eventos: uma linha "ms,kind,id,a,b" em n64recomp_dualsense_events.csv.
+// O significado de kind/id/a/b e definido pelo mod de cada jogo (ver o script de analise).
+RECOMP_IMPORT(".", void ds_event(int kind, int id, int a, int b));
 
 #define DS_LEFT  1
 #define DS_RIGHT 2

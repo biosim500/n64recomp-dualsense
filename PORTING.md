@@ -157,6 +157,7 @@ Ainda em teste (v0.1 do mod `radio/`). O que se sabe até aqui:
 - **Ordem dos eventos:** junte os eventos do frame e decida no fim dele. Por exemplo, o dano chega antes de se saber qual asa foi atingida.
 - **Contadores:** detecte mudanças no próprio estado. Exemplo: a bomba é detectada quando o contador `gBombCount` diminui.
 - **Nomes de funções:** o RecompModTool recusa nomes que não existem no ROM. Use os nomes da decomp **no commit do template**.
+- **Gravador de eventos:** em vez de adivinhar, grave a partida. A DLL exporta `ds_event(kind, id, a, b)`, que só escreve linhas `ms,kind,id,a,b` em `n64recomp_dualsense_events.csv`; o significado dos números fica no mod de cada jogo. No SF64 o mod grava todo `Audio_PlaySfx` (id do som, contexto fase/forma/estado, distância aproximada pela `sfxSource`), dano, asa, bomba, troca de tela e um **marcador quando o jogador aperta Start**. `analysis/analisar-eventos.ps1` cruza os IDs com `sfx.h` da decomp e lista os sons por fase e o que aconteceu antes de cada marcador. Para outro jogo, troque os caminhos de `sfx.h`, as tabelas de fases/formas e o gancho do som.
 
 ## 7. Checklist para portar para outro jogo
 

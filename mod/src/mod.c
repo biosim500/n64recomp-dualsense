@@ -27,8 +27,10 @@ static u32 sFrame = 0;
 static s32 sTriggerLayout = 0; // 0 = R2 boost/L2 freio, 1 = invertido, 2 = desligado
 static s32 sLightbarOn = 1;
 static s32 sHD = 0;            // vibracao HD ativa e funcionando neste frame
+static s32 sEventLog = 0;      // gravador de eventos ligado
 
 static void ReadConfig(void) {
+    sEventLog = (recomp_get_config_u32("event_log") == 1);
     sTriggerLayout = (s32) recomp_get_config_u32("trigger_layout");
     sLightbarOn = (recomp_get_config_u32("lightbar") == 0);
     ds_set_intensity((s32) recomp_get_config_double("intensity"));
@@ -174,6 +176,29 @@ static void UpdateRumble(void) {
     }
 }
 
+// ---------------- Gravador de eventos ----------------
+// Linha no CSV: kind, id, a, b. "a" e sempre o contexto: fase | forma<<8 | estado do jogador<<16.
+// Tipos (o script analysis\analisar-eventos.ps1 conhece estes numeros):
+#define EVT_SFX    1 // id = som (NA_SE_*), b = escudo% | distancia aproximada<<8
+#define EVT_DAMAGE 2 // id = dano, b = direcao (1 dir, 2 esq, 0/3/4 frente/cima/baixo)
+#define EVT_WING   3 // id = dano, b = lado (1 dir, 2 esq)
+#define EVT_BOMB   4 // b = bombas restantes
+#define EVT_MARKER 5 // jogador apertou Start: "senti falta de vibracao aqui"
+#define EVT_SCENE  6 // id = gGameState, b = gPlayState (troca de tela/fase)
+
+static s32 EventCtx(void) {
+    Player* p = &gPlayer[0];
+    return (gCurrentLevel & 0xFF) | ((p->form & 0xFF) << 8) | ((p->state & 0xFF) << 16);
+}
+
+static void LogEvent(s32 kind, s32 id, s32 b) {
+    if (sEventLog) ds_event(kind, id, EventCtx(), b);
+}
+
+static f32 AbsF(f32 v) {
+    return (v < 0.0f) ? -v : v;
+}
+
 // ---------------- Ganchos ----------------
 
 // Uma vez por frame, depois que o jogo atualizou tudo.
@@ -185,9 +210,20 @@ RECOMP_HOOK_RETURN("Display_Update") void dualsense_on_frame(void) {
     sFrame++;
     ReadConfig();
 
+    if (sEventLog) {
+        static s32 sLastScene = -1;
+        s32 scene = (gGameState & 0xFF) | ((gPlayState & 0xFF) << 8) | ((gCurrentLevel & 0xFF) << 16);
+        if (scene != sLastScene) {
+            LogEvent(EVT_SCENE, gGameState, gPlayState);
+            sLastScene = scene;
+        }
+        if (inPlay && (gInputPress->button & START_BUTTON)) LogEvent(EVT_MARKER, 0, ShieldPct(player));
+    }
+
     if (inPlay) {
         // Bomba: o contador diminuiu.
         if ((sLastBombs >= 0) && (gBombCount[0] < sLastBombs)) {
+            LogEvent(EVT_BOMB, 0, gBombCount[0]);
             if (sHD) {
                 ds_haptic(DS_BOTH, 35, DS_AMP(100, DS_HAP_DECAY), 650); // onda de choque grave
                 ds_haptic(DS_BOTH, 90, DS_AMP(80, DS_HAP_NOISE), 500);  // estrondo
@@ -212,6 +248,7 @@ RECOMP_HOOK_RETURN("Display_Update") void dualsense_on_frame(void) {
 // Dano recebido. direction: 1 = direita, 2 = esquerda, 0/3/4 = frente/cima/baixo.
 RECOMP_HOOK("Player_ApplyDamage") void dualsense_on_damage(Player* player, s32 direction, s32 damage) {
     if (player->num != 0) return;
+    LogEvent(EVT_DAMAGE, damage, direction);
     if (damage < 10) damage = 10; // batidas leves ainda devem ser sentidas
     if (damage > sPendingDamage) sPendingDamage = damage;
     if (direction == 1) sPendingSide |= SIDE_RIGHT;
@@ -222,6 +259,7 @@ RECOMP_HOOK("Player_ApplyDamage") void dualsense_on_damage(Player* player, s32 d
 // Asa atingida (inclui raspar no chao). side 1 = direita, 2 = esquerda.
 RECOMP_HOOK("Player_DamageWings") void dualsense_on_wing(Player* player, s32 side, s32 damage) {
     if ((player->num != 0) || (player->form != FORM_ARWING)) return;
+    LogEvent(EVT_WING, damage, side);
     sPendingSide = (side == 1) ? SIDE_RIGHT : SIDE_LEFT; // a asa e a informacao mais precisa
     if (damage > sPendingDamage) sPendingDamage = damage;
 }
@@ -229,6 +267,17 @@ RECOMP_HOOK("Player_DamageWings") void dualsense_on_wing(Player* player, s32 sid
 // Todo reflexo de tiro durante o giro toca este som.
 RECOMP_HOOK("Audio_PlaySfx") void dualsense_on_sfx(u32 sfxId, f32* sfxSource, u8 token, f32* freqMod, f32* volMod,
                                                   s8* reverbAdd) {
+    if (sEventLog) {
+        // sfxSource = posicao do som relativa a camera; maior eixo serve de "distancia" aproximada.
+        s32 dist = 0;
+        if (sfxSource != NULL) {
+            f32 m = AbsF(sfxSource[0]);
+            if (AbsF(sfxSource[1]) > m) m = AbsF(sfxSource[1]);
+            if (AbsF(sfxSource[2]) > m) m = AbsF(sfxSource[2]);
+            dist = (m > 99999.0f) ? 99999 : (s32) m;
+        }
+        LogEvent(EVT_SFX, (s32) sfxId, ShieldPct(&gPlayer[0]) | (dist << 8));
+    }
     if ((sfxId == SFX_ROLLING_REFLECT) && (sPendingDamage == 0)) {
         sReflectStep = 6;
     }

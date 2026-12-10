@@ -65,6 +65,20 @@ Isso copia `sf64_dualsense.nrm`, `sf64_dualsense_radio.nrm` e `n64recomp_dualsen
 - Requer cabo USB e a saída "Alto-falantes (DualSense Wireless Controller)" ativada no Windows.
   Ela não deve ser o dispositivo padrão.
 
+## Gravador de eventos (para criar novas vibrações)
+
+1. No menu do mod, ligue **Registrar eventos**.
+2. Jogue normalmente. Logo depois de um momento em que sentir falta de vibração, aperte **Start** (pausa): isso
+   grava um marcador.
+3. Feche o jogo e rode:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\analysis\analisar-eventos.ps1
+   ```
+   O relatório sai em `mods\n64recomp_dualsense_events.relatorio.txt`: sons mais frequentes por fase (com o nome
+   `NA_SE_*` da decomp) e, para cada marcador, o que aconteceu nos 2,5 s anteriores.
+
+O CSV é recriado a cada vez que o jogo abre. Desligue a opção quando terminar.
+
 ## Dicas
 
 - Recomendado: em *Settings > Controls*, baixar o **rumble_strength** do jogo, para a vibração original não

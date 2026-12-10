@@ -390,6 +390,43 @@ static void DsLog(const char* fmt, ...) {
     sDiagLines++;
 }
 
+// ---------- Gravador de eventos (para descobrir onde caberiam novas vibracoes) ----------
+// O mod chama ds_event(tipo, id, a, b) e aqui vira uma linha CSV em
+// n64recomp_dualsense_events.csv (ao lado da DLL). Os numeros sao interpretados pelo mod/script de analise;
+// a DLL nao conhece o jogo. Um arquivo novo por sessao; limite de linhas para nao encher o disco.
+#define EVT_MAX_LINES 300000
+static FILE* sEvtFile = NULL;
+static long sEvtLines = 0;
+static int sEvtFailed = 0;
+
+static void EventLogClose(void) {
+    if (sEvtFile) { fflush(sEvtFile); fclose(sEvtFile); sEvtFile = NULL; }
+}
+
+DLLEXPORT void ds_event(uint8_t* rdram, recomp_context* ctx) {
+    int kind = ARG(4), id = ARG(5), a = ARG(6), b = ARG(7);
+    (void)rdram;
+    if (sEvtFailed || sEvtLines >= EVT_MAX_LINES) return;
+    if (!sEvtFile) {
+        char path[MAX_PATH];
+        HMODULE self = NULL;
+        GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           (LPCSTR)&ds_event, &self);
+        GetModuleFileNameA(self, path, MAX_PATH);
+        char* dot = strrchr(path, '.');
+        if (dot) strcpy(dot, "_events.csv");
+        sEvtFile = fopen(path, "w");
+        if (!sEvtFile) { sEvtFailed = 1; DsLog("ERRO: nao consegui criar %s", path); return; }
+        fprintf(sEvtFile, "ms,kind,id,a,b\n");
+        DsLog("gravador de eventos: %s", path);
+    }
+    fprintf(sEvtFile, "%lu,%d,0x%08X,%d,%d\n", GetTickCount(), kind, (unsigned)id, a, b);
+    sEvtLines++;
+    // Grava no disco com frequencia: se o jogo fechar de repente, perde no maximo alguns eventos.
+    if ((kind == 5) || ((sEvtLines & 63) == 0)) fflush(sEvtFile);
+    if (sEvtLines >= EVT_MAX_LINES) { fprintf(sEvtFile, "# limite de linhas atingido\n"); EventLogClose(); }
+}
+
 // ---------- Alto-falante / fone do controle (canais 1/2 do audio USB) ----------
 // O mod empurra audio estereo s16 (taxa do jogo, ~32 kHz) lido da RDRAM; aqui vira mono,
 // e convertido para a taxa do dispositivo (48 kHz) e fica numa fila circular lida pelo callback.
@@ -741,6 +778,7 @@ static void ResetController(void) {
     DS5Effects fx;
     if (sShuttingDown) return;
     sShuttingDown = 1;
+    EventLogClose();
     sHapWanted = 0;
     if (sAudioDev) Haptics_Close();
     if (!sPad || !sdl.GameControllerGetAttached(sPad)) return;

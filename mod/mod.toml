@@ -1,6 +1,6 @@
 [manifest]
 id = "sf64_dualsense"
-version = "0.4.0"
+version = "0.5.0"
 display_name = "DualSense Features"
 description = """
 Gatilhos adaptativos, lightbar e vibracao por evento para o DualSense (PS5).
@@ -17,7 +17,7 @@ minimum_recomp_version = "1.0.0"
 dependencies = [ ]
 
 native_libraries = [
-    { name = "n64recomp_dualsense", funcs = [ "ds_set_intensity", "ds_set_trigger", "ds_set_lightbar", "ds_rumble", "ds_commit", "ds_is_connected", "ds_haptics_enable", "ds_haptics_available", "ds_haptic", "ds_haptic_loop", "ds_speaker_config", "ds_speaker_available", "ds_speaker_push" ] }
+    { name = "n64recomp_dualsense", funcs = [ "ds_set_intensity", "ds_set_trigger", "ds_set_lightbar", "ds_rumble", "ds_commit", "ds_is_connected", "ds_haptics_enable", "ds_haptics_available", "ds_haptic", "ds_haptic_loop", "ds_speaker_config", "ds_speaker_available", "ds_speaker_push", "ds_event" ] }
 ]
 
 [inputs]
@@ -62,3 +62,11 @@ description = "Usar a lightbar para mostrar o escudo."
 type = "Enum"
 options = [ "Ligada", "Desligada" ]
 default = "Ligada"
+
+[[manifest.config_options]]
+id = "event_log"
+name = "Registrar eventos"
+description = "Grava os sons e eventos da partida em n64recomp_dualsense_events.csv (pasta mods), para estudar novas vibracoes. Aperte Start (pausa) logo depois de um momento em que sentiu falta de vibracao: ele vira um marcador."
+type = "Enum"
+options = [ "Desligado", "Ligado" ]
+default = "Desligado"
