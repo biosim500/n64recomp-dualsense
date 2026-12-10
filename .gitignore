@@ -1,6 +1,7 @@
 # Arquivos gerados
 mod/build/
 radio/build/
+thunderstore/build/
 *.o
 *.d
 *.elf
