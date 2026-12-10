@@ -463,6 +463,7 @@ static void HapCallback(void* user, uint8_t* stream, int len) {
     (void)user;
 
     sDiagCallbacks++;
+    if (sShuttingDown) { memset(stream, 0, (size_t)len); return; } // jogo fechando: silencio, sem travas
     EnterCriticalSection(&sHapLock);
     for (int i = 0; i < frames; i++) {
         float l = 0.0f, r = 0.0f;
@@ -579,6 +580,7 @@ static int Haptics_Open(void) {
 
 // Chamado em ds_commit (1x por frame, thread do jogo).
 static void Haptics_Tick(SDL_GameController* pad) {
+    if (sShuttingDown) return; // nao abre nem fecha audio enquanto o jogo fecha
     // O stream de audio do controle serve a vibracao HD e ao alto-falante (radio).
     if (!sHapWanted && !sSpkWanted) {
         if (sAudioDev) Haptics_Close();
@@ -778,10 +780,12 @@ static void ResetController(void) {
     DS5Effects fx;
     if (sShuttingDown) return;
     sShuttingDown = 1;
+    DsLog("saindo: devolvendo o controle ao normal");
     EventLogClose();
-    sHapWanted = 0;
-    if (sAudioDev) Haptics_Close();
-    if (!sPad || !sdl.GameControllerGetAttached(sPad)) return;
+    // NAO fecha o dispositivo de audio aqui: SDL_CloseAudioDevice espera a thread de audio terminar e,
+    // durante o fechamento do jogo, isso pode travar a thread da janela (o Windows mata o jogo por
+    // "parou de responder"). O callback passa a mandar silencio e o proprio SDL_Quit fecha o dispositivo.
+    if (!sPad || !sdl.GameControllerGetAttached(sPad)) { DsLog("saindo: controle ja desconectado"); return; }
     memset(&fx, 0, sizeof(fx));
     fx.enableBits1 = 0x04 | 0x08;
     fx.rightTrigger[0] = 0x05;
@@ -790,6 +794,7 @@ static void ResetController(void) {
     fx.red = 0; fx.green = 0; fx.blue = 255;   // azul padrao do DualSense no PC
     sdl.GameControllerSendEffect(sPad, &fx, sizeof(fx));
     sdl.GameControllerRumble(sPad, 0, 0, 0);
+    DsLog("saindo: pronto");
 }
 
 // Chamado pelo SDL quando a janela do jogo e fechada (evento SDL_QUIT).
