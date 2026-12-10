@@ -1,6 +1,6 @@
 [manifest]
 id = "sf64_dualsense"
-version = "0.3.0"
+version = "0.4.0"
 display_name = "DualSense Features"
 description = """
 Gatilhos adaptativos, lightbar e vibracao por evento para o DualSense (PS5).
@@ -17,7 +17,7 @@ minimum_recomp_version = "1.0.0"
 dependencies = [ ]
 
 native_libraries = [
-    { name = "n64recomp_dualsense", funcs = [ "ds_set_intensity", "ds_set_trigger", "ds_set_lightbar", "ds_rumble", "ds_commit", "ds_is_connected", "ds_haptics_enable", "ds_haptics_available", "ds_haptic", "ds_haptic_loop" ] }
+    { name = "n64recomp_dualsense", funcs = [ "ds_set_intensity", "ds_set_trigger", "ds_set_lightbar", "ds_rumble", "ds_commit", "ds_is_connected", "ds_haptics_enable", "ds_haptics_available", "ds_haptic", "ds_haptic_loop", "ds_speaker_config", "ds_speaker_available", "ds_speaker_push" ] }
 ]
 
 [inputs]

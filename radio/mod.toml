@@ -1,0 +1,49 @@
+[manifest]
+id = "sf64_dualsense_radio"
+version = "0.1.0"
+display_name = "Radio no DualSense"
+description = """
+Toca as vozes do radio (Falco, Peppy, Slippy, ROM, inimigos...) no alto-falante ou no fone do DualSense.
+
+Requer o mod "DualSense Features" e o controle por cabo USB, com a saida "Alto-falantes (DualSense Wireless Controller)" ativada no Windows.
+Se o audio do controle nao estiver disponivel, as vozes continuam na TV normalmente."""
+short_description = "Vozes do radio no alto-falante do DualSense."
+authors = [ "biosim" ]
+game_id = "sf64"
+minimum_recomp_version = "1.0.0"
+dependencies = [ "sf64_dualsense:0.4.0" ]
+
+[inputs]
+elf_path = "build/mod.elf"
+mod_filename = "sf64_dualsense_radio"
+func_reference_syms_file = "../mod/Starfox64RecompSyms/sf64.us.rev1.syms.toml"
+data_reference_syms_files = [ "../mod/Starfox64RecompSyms/sf64.us.rev1.datasyms.toml" ]
+additional_files = [ ]
+
+[[manifest.config_options]]
+id = "destination"
+name = "Vozes do radio"
+description = "Onde as vozes do radio tocam."
+type = "Enum"
+options = [ "Somente no controle", "Controle e TV", "Somente na TV" ]
+default = "Somente no controle"
+
+[[manifest.config_options]]
+id = "volume"
+name = "Volume no controle"
+description = "Volume das vozes no alto-falante ou fone do controle."
+type = "Number"
+min = 0
+max = 100
+step = 5
+precision = 0
+percent = true
+default = 60
+
+[[manifest.config_options]]
+id = "output"
+name = "Saida no controle"
+description = "Alto-falante do DualSense ou fone de ouvido ligado na entrada P2 do controle."
+type = "Enum"
+options = [ "Alto-falante", "Fone do controle" ]
+default = "Alto-falante"

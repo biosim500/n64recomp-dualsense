@@ -53,8 +53,17 @@ git clone --recursive <url-do-repositorio>
 powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\Downloads\SF64DualSense\build.ps1"
 ```
 
-Isso copia `sf64_dualsense.nrm` e `sf64_dualsense.dll` para `C:\Recomp Library\Star Fox 64 Recompiled\mods`.
-Depois, ative o mod no menu de mods.
+Isso copia `sf64_dualsense.nrm`, `sf64_dualsense_radio.nrm` e `n64recomp_dualsense.dll` para
+`C:\Recomp Library\Star Fox 64 Recompiled\mods`. Depois, ative os mods no menu de mods.
+
+## Mod separado: Rádio no DualSense (experimental, v0.1)
+
+`radio/` toca as vozes do rádio (Falco, Peppy, Slippy, ROB...) no alto-falante ou no fone do DualSense.
+- Depende do mod DualSense Features 0.4.0, que fornece o áudio do controle.
+- Opções no menu: onde as vozes tocam (controle, controle e TV, ou só TV), volume no controle e saída
+  (alto-falante ou fone).
+- Requer cabo USB e a saída "Alto-falantes (DualSense Wireless Controller)" ativada no Windows.
+  Ela não deve ser o dispositivo padrão.
 
 ## Dicas
 
@@ -63,6 +72,3 @@ Depois, ative o mod no menu de mods.
 - Se boost e freio estiverem trocados, mude "Gatilhos adaptativos" no menu do mod.
 - `_ref/` contém o código de referência baixado e pode ser apagado.
 
-## Fase 2 (futuro)
-
-Haptics HD nos atuadores voice-coil e som no alto-falante do controle via RenHDrum (saída de áudio USB de 4 canais).

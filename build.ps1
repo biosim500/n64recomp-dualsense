@@ -36,13 +36,25 @@ try {
     if ($LASTEXITCODE) { throw "RecompModTool falhou" }
 } finally { Pop-Location }
 
+# --- 1b. Mod separado "Radio no DualSense" (depende do sf64_dualsense; usa a decomp de mod\) ---
+$radioDir = Join-Path $root "radio"
+Push-Location $radioDir
+try {
+    make
+    if ($LASTEXITCODE) { throw "make (radio) falhou" }
+    & $modTool.FullName mod.toml build
+    if ($LASTEXITCODE) { throw "RecompModTool (radio) falhou" }
+} finally { Pop-Location }
+
 # --- 2. DLL nativa (x64 Windows) ---
 $outDll = Join-Path $modDir "build\n64recomp_dualsense.dll"
 zig cc -shared -O2 -target x86_64-windows-gnu -o $outDll (Join-Path $root "native\n64recomp_dualsense.c")
 if ($LASTEXITCODE) { throw "Compilacao da DLL falhou" }
 
 $nrm = Join-Path $modDir "build\sf64_dualsense.nrm"
+$radioNrm = Join-Path $radioDir "build\sf64_dualsense_radio.nrm"
 Write-Host "OK: $nrm"
+Write-Host "OK: $radioNrm"
 Write-Host "OK: $outDll"
 
 # --- 3. Instalar ---
@@ -51,6 +63,6 @@ if (-not $NoInstall) {
     New-Item -ItemType Directory -Force $mods | Out-Null
     if (Get-Process Starfox64Recompiled -ErrorAction SilentlyContinue) { throw "Feche o jogo antes de instalar (a DLL fica travada enquanto ele roda)." }
     Remove-Item (Join-Path $mods "sf64_dualsense.dll") -ErrorAction SilentlyContinue  # nome antigo da DLL (v0.1)
-    Copy-Item $nrm, $outDll $mods -Force
+    Copy-Item $nrm, $radioNrm, $outDll $mods -Force
     Write-Host "Instalado em $mods"
 }

@@ -1,5 +1,6 @@
 # Arquivos gerados
 mod/build/
+radio/build/
 *.o
 *.d
 *.elf

@@ -244,3 +244,18 @@ RECOMP_HOOK("Player_ArwingLaser") void dualsense_on_laser(Player* player) {
         ds_rumble(0, (gLaserStrength[0] >= 1) ? 22000 : 15000, 35);
     }
 }
+
+// ---------------- Exportacoes para outros mods (ex.: "Radio no DualSense") ----------------
+// Outros mods nao podem carregar a mesma DLL de novo; eles chamam estas funcoes via
+// RECOMP_IMPORT("sf64_dualsense", ...), e elas repassam para a DLL.
+RECOMP_EXPORT void dsx_speaker_config(int enabled, int volume, int output) {
+    ds_speaker_config(enabled, volume, output);
+}
+
+RECOMP_EXPORT int dsx_speaker_available(void) {
+    return ds_speaker_available();
+}
+
+RECOMP_EXPORT void dsx_speaker_push(void* stereoS16, int frames, int sampleRate) {
+    ds_speaker_push(stereoS16, frames, sampleRate);
+}

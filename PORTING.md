@@ -118,6 +118,33 @@ O controle guarda o último estado: lightbar, gatilhos travados. Ao fechar o jog
 - **Não** mexa no controle no `DllMain` durante o encerramento do processo (`reserved != NULL`): as outras threads
   já morreram e uma trava do SDL pode estar presa, o que travaria o fechamento.
 
+### 5.3 Áudio do jogo no alto-falante do controle (rádio)
+
+Ainda em teste (v0.1 do mod `radio/`). O que se sabe até aqui:
+
+- **Separar o som certo.** Nos jogos com o motor de áudio da Nintendo (SF64, Zelda, Mario Kart...),
+  `AudioSynth_DoOneAudioUpdate` mistura todas as notas. Cada `gNotes[i].playbackState.parentLayer->channel->seqPlayer`
+  diz de qual tocador a nota veio. No SF64, as vozes têm tocador próprio (`SEQ_PLAYER_VOICE`).
+  - O patch (`RECOMP_PATCH`) mistura primeiro só as notas de voz e salva; depois faz a mistura normal sem elas.
+  - Se a nota está "soltando" (`parentLayer == NO_LAYER`), use `prevParentLayer`.
+- **Armadilha do RSP.** O RSP do Recomp corta os endereços de DMA em 16 MB (`dram_addr &= 0xFFFFF8`), e a
+  memória dos mods fica em `0x81000000+`.
+  - Um `aSaveBuffer` para um array do mod escreve **por cima da RAM do jogo**.
+  - Grave sempre em memória do jogo. Aqui foi a metade de cima do buffer de áudio (`gAiBuffers`, `AIBUF_LEN`
+    amostras), que o jogo nunca usa inteiro.
+- **Momento da leitura.** A lista de comandos só roda depois. Entregue o buffer de 2 atualizações atrás:
+  o jogo gira 3 buffers, então ele já está pronto e ainda não foi reusado.
+- **Na DLL.** Leia a RDRAM com halfwords em `endereço ^ 2`.
+  - Converta para 48 kHz (interpolação linear) e coloque numa fila circular.
+  - O callback de áudio escreve a fila nos canais 0/1.
+  - Se a fila passar de ~200 ms, corte o atraso (os relógios do jogo e do controle diferem um pouco).
+- **Rotear dentro do controle:** bloco de efeitos, `enableBits1 |= 0x80 | 0x20 | 0x10`.
+  - Volumes no byte 4 (fone) e no byte 5 (alto-falante).
+  - Byte 7, bits 4-5 = caminho de saída: 0 = canais 1/2 no fone; 3 = canal 2 no alto-falante.
+- **Mods que dependem de outro mod.** Dois mods não carregam a mesma DLL. O mod com a DLL expõe
+  `RECOMP_EXPORT` (ex.: `dsx_speaker_push`), e o outro usa `RECOMP_IMPORT("id_do_mod", ...)` com
+  `dependencies = [ "id_do_mod:versão" ]` no `mod.toml`.
+
 ## 6. Achando eventos na decomp
 
 - **Por frame:** `RECOMP_HOOK_RETURN("<função de update/display>")`. No SF64 é `Display_Update`. Leia o estado: vida, medidores, botões em `gInputHold`.

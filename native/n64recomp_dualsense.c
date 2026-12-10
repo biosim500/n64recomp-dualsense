@@ -231,6 +231,7 @@ static void ApplyRumbleToFx(void) {
 }
 
 static void Haptics_Tick(SDL_GameController* pad);
+static void ApplySpeakerToFx(void);
 
 DLLEXPORT void ds_commit(uint8_t* rdram, recomp_context* ctx) {
     SDL_GameController* pad = GetPad();
@@ -240,6 +241,7 @@ DLLEXPORT void ds_commit(uint8_t* rdram, recomp_context* ctx) {
     Haptics_Tick(pad);
     if (!pad) return;
     ApplyRumbleToFx();
+    ApplySpeakerToFx();
     if (pad != sLastPad) { sHaveLast = 0; sLastPad = pad; } // reconectou: reenvia tudo
     if (!sHaveLast || memcmp(&sFx, &sLastSent, sizeof(sFx)) != 0) {
         if (sdl.GameControllerSendEffect(pad, &sFx, sizeof(sFx)) == 0) {
@@ -388,6 +390,35 @@ static void DsLog(const char* fmt, ...) {
     sDiagLines++;
 }
 
+// ---------- Alto-falante / fone do controle (canais 1/2 do audio USB) ----------
+// O mod empurra audio estereo s16 (taxa do jogo, ~32 kHz) lido da RDRAM; aqui vira mono,
+// e convertido para a taxa do dispositivo (48 kHz) e fica numa fila circular lida pelo callback.
+#define SPK_RING 16384                 // ~340 ms a 48 kHz
+static float sSpkRing[SPK_RING];
+static int sSpkWrite = 0, sSpkRead = 0; // protegidos por sHapLock
+static int sSpkPriming = 1;
+static float sSpkPos = 0.0f;            // posicao fracionaria da conversao de taxa
+static float sSpkPrev = 0.0f;           // ultima amostra de entrada do lote anterior
+static int sSpkWanted = 0, sSpkVolume = 60, sSpkOutput = 0;
+static float sSpkGain = 0.6f;
+static volatile long sDiagSpkPushes = 0;
+static volatile float sDiagSpkPeak = 0.0f;
+
+static int SpkFill(void) { return (sSpkWrite - sSpkRead + SPK_RING) % SPK_RING; }
+
+// Chamado dentro do callback (com sHapLock).
+static float SpeakerNext(void) {
+    float s;
+    if (sSpkPriming) {
+        if (SpkFill() < 2400) return 0.0f;  // junta ~50 ms antes de comecar a tocar
+        sSpkPriming = 0;
+    }
+    if (sSpkRead == sSpkWrite) { sSpkPriming = 1; return 0.0f; } // faltou audio: espera encher de novo
+    s = sSpkRing[sSpkRead];
+    sSpkRead = (sSpkRead + 1) % SPK_RING;
+    return s;
+}
+
 static void HapCallback(void* user, uint8_t* stream, int len) {
     float* out = (float*)stream;
     int frames = len / (int)(sizeof(float) * 4);
@@ -444,8 +475,11 @@ static void HapCallback(void* user, uint8_t* stream, int len) {
         if (r > 1.0f) r = 1.0f; else if (r < -1.0f) r = -1.0f;
         if (fabsf(l) > sDiagPeakL) sDiagPeakL = fabsf(l);
         if (fabsf(r) > sDiagPeakR) sDiagPeakR = fabsf(r);
-        out[i * 4 + 0] = 0.0f;   // alto-falante/fone L (livre)
-        out[i * 4 + 1] = 0.0f;   // alto-falante/fone R (livre)
+        {
+            float sp = SpeakerNext();
+            out[i * 4 + 0] = sp;  // fone L
+            out[i * 4 + 1] = sp;  // fone R / alto-falante
+        }
         out[i * 4 + 2] = l;      // atuador esquerdo
         out[i * 4 + 3] = r;      // atuador direito
     }
@@ -508,7 +542,8 @@ static int Haptics_Open(void) {
 
 // Chamado em ds_commit (1x por frame, thread do jogo).
 static void Haptics_Tick(SDL_GameController* pad) {
-    if (!sHapWanted) {
+    // O stream de audio do controle serve a vibracao HD e ao alto-falante (radio).
+    if (!sHapWanted && !sSpkWanted) {
         if (sAudioDev) Haptics_Close();
         return;
     }
@@ -519,10 +554,13 @@ static void Haptics_Tick(SDL_GameController* pad) {
     if (sAudioDev) {
         static int diagTimer = 0;
         if (++diagTimer >= 120) { // ~2 s
-            DsLog("callbacks=%ld eventos=%ld pico_esq=%.3f pico_dir=%.3f intensidade=%d", sDiagCallbacks,
-                  sDiagHaptics, sDiagPeakL, sDiagPeakR, sIntensity);
+            DsLog("callbacks=%ld eventos=%ld pico_esq=%.3f pico_dir=%.3f intensidade=%d | radio: lotes=%ld "
+                  "pico=%.3f fila=%d vol=%d saida=%s",
+                  sDiagCallbacks, sDiagHaptics, sDiagPeakL, sDiagPeakR, sIntensity, sDiagSpkPushes, sDiagSpkPeak,
+                  SpkFill(), sSpkWanted ? sSpkVolume : 0, sSpkOutput ? "fone" : "alto-falante");
             diagTimer = 0;
             sDiagPeakL = sDiagPeakR = 0.0f;
+            sDiagSpkPeak = 0.0f;
         }
     }
     if (!sAudioDev) {
@@ -530,7 +568,7 @@ static void Haptics_Tick(SDL_GameController* pad) {
         sHapRetry = 120; // o endpoint de audio pode levar 1-2 s para aparecer apos conectar
         if (!pad || !Haptics_Open()) return;
     }
-    if (pad && !sRumbleSilenced) {
+    if (pad && sHapWanted && !sRumbleSilenced) {
         // A vibracao "simples" (HID) brigaria pelos mesmos motores.
         sdl.GameControllerRumble(pad, 0, 0, 0);
         sRumbleSilenced = 1;
@@ -597,6 +635,98 @@ DLLEXPORT void ds_haptic_loop(uint8_t* rdram, recomp_context* ctx) {
     sLoops[slotIdx].phaseInc = 6.28318530718f * (float)freq / sSampleRate;
     sLoops[slotIdx].target = (float)Scale(amp) / 100.0f;
     HapUnlock();
+}
+
+
+// ---------- API do alto-falante ----------
+
+// ds_speaker_config(enabled, volume 0-100, output 0 = alto-falante / 1 = fone do controle)
+DLLEXPORT void ds_speaker_config(uint8_t* rdram, recomp_context* ctx) {
+    int want = ARG(4) != 0, vol = ARG(5), output = ARG(6) != 0;
+    (void)rdram;
+    if (vol < 0) vol = 0;
+    if (vol > 100) vol = 100;
+    if (want != sSpkWanted || vol != sSpkVolume || output != sSpkOutput) {
+        DsLog("radio: %s, volume %d, saida %s", want ? "ligado" : "desligado", vol, output ? "fone" : "alto-falante");
+    }
+    if (want && !sSpkWanted && !sAudioDev) sHapRetry = 0; // tenta abrir ja
+    sSpkWanted = want;
+    sSpkVolume = vol;
+    sSpkOutput = output;
+    // curva quadratica: o ouvido percebe melhor o ajuste nos volumes baixos
+    sSpkGain = (float)(vol * vol) / 10000.0f;
+}
+
+DLLEXPORT void ds_speaker_available(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    RET(sSpkWanted && sAudioDev != 0);
+}
+
+// ds_speaker_push(endereco na RDRAM do jogo, quadros estereo s16, taxa em Hz)
+DLLEXPORT void ds_speaker_push(uint8_t* rdram, recomp_context* ctx) {
+    uint32_t addr = (uint32_t)ARG(4);
+    int frames = ARG(5), rate = ARG(6);
+    uint32_t base;
+    float step, gain, peak = 0.0f;
+    if (!sSpkWanted || !sAudioDev || frames <= 0 || frames > 4096 || rate < 8000) return;
+    // So aceita a RAM do jogo (8 MB): o buffer vem do audio do proprio jogo.
+    if (addr < 0x80000000u || addr + (uint32_t)frames * 4 > 0x80800000u) return;
+    base = addr - 0x80000000u;
+    step = (float)rate / sSampleRate;   // amostras de entrada por amostra de saida
+    gain = sSpkGain;
+
+    HapLock();
+    {
+        float pos = sSpkPos;
+        float prev = sSpkPrev;
+        // pos e relativo a este lote; -1 = "prev" (ultima amostra do lote anterior)
+        while (pos < (float)(frames - 1)) {
+            int i0 = (int)floorf(pos);
+            float frac = pos - (float)i0, a, b, s;
+            if (i0 < 0) {
+                a = prev;
+            } else {
+                // RDRAM do recomp: palavras de 32 bits com os halfwords trocados (endereco ^ 2)
+                uint32_t o = base + (uint32_t)i0 * 4;
+                a = ((float)*(int16_t*)(rdram + (o ^ 2)) + (float)*(int16_t*)(rdram + ((o + 2) ^ 2))) * 0.5f;
+            }
+            {
+                uint32_t o = base + (uint32_t)(i0 + 1) * 4;
+                b = ((float)*(int16_t*)(rdram + (o ^ 2)) + (float)*(int16_t*)(rdram + ((o + 2) ^ 2))) * 0.5f;
+            }
+            s = (a + (b - a) * frac) / 32768.0f * gain;
+            if (s > 1.0f) s = 1.0f; else if (s < -1.0f) s = -1.0f;
+            if (fabsf(s) > peak) peak = fabsf(s);
+            if (SpkFill() >= SPK_RING - 1) {
+                sSpkRead = (sSpkRead + 1) % SPK_RING; // fila cheia: descarta o mais antigo
+            }
+            sSpkRing[sSpkWrite] = s;
+            sSpkWrite = (sSpkWrite + 1) % SPK_RING;
+            pos += step;
+        }
+        {
+            uint32_t o = base + (uint32_t)(frames - 1) * 4;
+            sSpkPrev = ((float)*(int16_t*)(rdram + (o ^ 2)) + (float)*(int16_t*)(rdram + ((o + 2) ^ 2))) * 0.5f;
+        }
+        sSpkPos = pos - (float)frames; // continua no proximo lote (fica entre -1 e 0)
+        // Relogios do jogo e do controle diferem um pouco: se a fila crescer demais, corta o atraso.
+        if (SpkFill() > 9600) sSpkRead = (sSpkWrite - 3600 + SPK_RING) % SPK_RING;
+    }
+    HapUnlock();
+    sDiagSpkPushes++;
+    if (peak > sDiagSpkPeak) sDiagSpkPeak = peak;
+}
+
+// Roteamento do audio dentro do controle (bloco de efeitos, bytes 4-9).
+static void ApplySpeakerToFx(void) {
+    sFx.enableBits1 &= (uint8_t)~(0x10 | 0x20 | 0x80);
+    if (sSpkWanted && sAudioDev) {
+        sFx.enableBits1 |= 0x10 | 0x20 | 0x80; // volume do fone + volume do alto-falante + controle de audio
+        sFx.headphoneVol = 0x7C;
+        sFx.speakerVol = 0x64;
+        // OutputPathSelect (bits 4-5): 0 = canais 1/2 no fone; 3 = canal 2 no alto-falante
+        sFx.audioEnable = sSpkOutput ? 0x00 : 0x30;
+    }
 }
 
 

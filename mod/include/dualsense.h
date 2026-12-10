@@ -5,7 +5,8 @@
 // Requer no mod.toml:
 //   native_libraries = [ { name = "n64recomp_dualsense", funcs = [ "ds_set_intensity", "ds_set_trigger",
 //       "ds_set_lightbar", "ds_rumble", "ds_commit", "ds_is_connected",
-//       "ds_haptics_enable", "ds_haptics_available", "ds_haptic", "ds_haptic_loop" ] } ]
+//       "ds_haptics_enable", "ds_haptics_available", "ds_haptic", "ds_haptic_loop",
+//       "ds_speaker_config", "ds_speaker_available", "ds_speaker_push" ] } ]
 
 #include "modding.h"
 
@@ -21,6 +22,13 @@ RECOMP_IMPORT(".", void ds_haptics_enable(int on));
 RECOMP_IMPORT(".", int ds_haptics_available(void));
 RECOMP_IMPORT(".", void ds_haptic(int sides, int freq_hz, int amp_shape, int ms));
 RECOMP_IMPORT(".", void ds_haptic_loop(int slot, int sides, int freq_hz, int amp));
+
+// Alto-falante / fone do controle (mesmo stream de audio USB, canais 1/2).
+// output: 0 = alto-falante, 1 = fone na entrada P2 do controle.
+// ds_speaker_push le audio estereo s16 da RAM do JOGO (abaixo de 0x80800000) na taxa informada.
+RECOMP_IMPORT(".", void ds_speaker_config(int enabled, int volume, int output));
+RECOMP_IMPORT(".", int ds_speaker_available(void));
+RECOMP_IMPORT(".", void ds_speaker_push(void* stereo_s16, int frames, int sample_rate));
 
 #define DS_LEFT  1
 #define DS_RIGHT 2
