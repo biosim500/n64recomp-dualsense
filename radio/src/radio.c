@@ -9,6 +9,7 @@
 
 #include "modding.h"
 #include "recompconfig.h"
+#include "recomputils.h"
 
 #include "sys.h"
 #include "sf64audio_provisional.h"
@@ -36,20 +37,42 @@ Acmd* AudioSynth_SaveReverbSamples(Acmd* aList, s16 reverbIndex, s16 updateIndex
 
 // ---------------- Onde as vozes sao gravadas ----------------
 // O RSP do Recomp corta os enderecos de DMA em 16 MB, e a memoria dos mods fica acima disso
-// (0x81000000): gravar num array do mod corromperia a RAM do jogo. Por isso as vozes vao para a
-// METADE DE CIMA do proprio buffer de audio do jogo (gAiBuffers[i], AIBUF_LEN amostras s16).
-// O jogo so usa o comeco dele (~560 quadros estereo = 1120 amostras de 2720); a saida de audio
-// (AI) le apenas esse comeco, entao a metade de cima fica livre.
-#define VOICE_OFS (AIBUF_LEN / 2) // em amostras s16 (= 1360)
+// (0x81000000): gravar num array do mod corromperia a RAM do jogo.
+// O Recomp da 8 MB ao jogo (osMemSize), mas o SF64 so usa 4 MB; a faixa 0x80400000-0x80800000
+// fica livre (so a tela de erro usa o topo dela, em caso de crash). Usamos 0x80700000.
+// (Tentativa anterior: metade de cima de gAiBuffers. NAO funciona: o jogo atualiza o audio
+//  30x/s e usa ~2130 das 2720 amostras, entao a "metade livre" tinha audio do jogo.)
+#define VOICE_RAM 0x80700000u
+#define VOICE_BUF_SAMPLES (AIBUF_LEN * 2)          // s16 por buffer (sobra: 2720 quadros estereo)
+#define VOICE_BUF(i) ((s16*) (VOICE_RAM + (i) * VOICE_BUF_SAMPLES * sizeof(s16)))
 
-// O jogo gira 3 buffers de audio. Entregamos as vozes com 2 atualizacoes de atraso (~33 ms):
-// assim a tarefa do RSP que as gravou com certeza ja terminou, e o buffer ainda nao foi reusado.
+// Entregamos as vozes com 2 atualizacoes de atraso: a tarefa do RSP que as gravou ja terminou,
+// e o buffer ainda nao foi reusado (giramos 3).
 #define HIST 3
-static s16* sHistBase[HIST];
 static s32 sHistLen[HIST]; // quadros de voz gravados naquela atualizacao
 static s32 sHistIdx = 0;
-static s32 sUpdFrames = 0;  // quadros ja processados na atualizacao atual
+static s32 sRamState = 0;   // 0 = nao verificada, 1 = livre (ok), -1 = em uso por outra coisa
 static s32 sDest = DEST_OFF; // lido no thread do jogo, usado no thread de audio
+
+// Na primeira vez, confere se a faixa esta zerada (memoria nunca usada). Se nao estiver,
+// alguma outra coisa usa essa RAM: o mod desiste e deixa as vozes na TV.
+static s32 VoiceRamFree(void) {
+    if (sRamState == 0) {
+        u32* p = (u32*) VOICE_RAM;
+        s32 n = (HIST * VOICE_BUF_SAMPLES * sizeof(s16)) / sizeof(u32);
+        s32 k;
+        sRamState = 1;
+        for (k = 0; k < n; k++) {
+            if (p[k] != 0) {
+                sRamState = -1;
+                recomp_printf("[radio] RAM 0x%08X em uso por outra coisa; radio no controle desativado\n",
+                              VOICE_RAM);
+                break;
+            }
+        }
+    }
+    return sRamState == 1;
+}
 
 static s32 IsVoiceNote(s32 noteIndex) {
     NotePlaybackState* pb = &gNotes[noteIndex].playbackState;
@@ -85,22 +108,20 @@ RECOMP_PATCH Acmd* AudioSynth_DoOneAudioUpdate(s16* aiBuf, s32 aiBufLen, Acmd* a
     s32 dest = sDest;
     s32 splitVoices;
 
-    // Comeco de uma nova atualizacao de audio (aiBuf aponta para o inicio do buffer).
+    if ((dest != DEST_OFF) && !VoiceRamFree()) dest = DEST_OFF;
+
+    // Comeco de uma nova atualizacao de audio.
     if (updateIndex == 0) {
         s32 old = (sHistIdx + 1) % HIST; // a de 2 atualizacoes atras
-        if ((dest != DEST_OFF) && (sHistBase[old] != NULL) && (sHistLen[old] > 0)) {
-            dsx_speaker_push(sHistBase[old] + VOICE_OFS, sHistLen[old], gAudioBufferParams.aiSamplingFrequency);
+        if ((dest != DEST_OFF) && (sHistLen[old] > 0)) {
+            dsx_speaker_push(VOICE_BUF(old), sHistLen[old], gAudioBufferParams.aiSamplingFrequency);
         }
         sHistIdx = old;
-        sHistBase[sHistIdx] = aiBuf;
         sHistLen[sHistIdx] = 0;
-        sUpdFrames = 0;
     }
 
-    // So separa se o trecho cabe na metade de cima, logo depois do que ja foi gravado.
-    splitVoices = (dest != DEST_OFF) && (sHistLen[sHistIdx] == sUpdFrames) &&
-                  (((sUpdFrames + aiBufLen) * 2) <= VOICE_OFS);
-    sUpdFrames += aiBufLen;
+    // So separa se o trecho cabe no buffer de voz.
+    splitVoices = (dest != DEST_OFF) && (((sHistLen[sHistIdx] + aiBufLen) * 2) <= VOICE_BUF_SAMPLES);
 
     // Seleciona as notas ativas (mesma ordem do original: agrupadas por reverb).
     // Com o radio no controle, as notas de voz vao para uma lista separada.
@@ -138,7 +159,7 @@ RECOMP_PATCH Acmd* AudioSynth_DoOneAudioUpdate(s16* aiBuf, s32 aiBufLen, Acmd* a
     // ---- Passo 1: so as vozes -> buffer do controle ----
     if (splitVoices) {
         s32 bytes = aiBufLen * 4; // estereo s16
-        s16* dst = sHistBase[sHistIdx] + VOICE_OFS + sHistLen[sHistIdx] * 2;
+        s16* dst = VOICE_BUF(sHistIdx) + sHistLen[sHistIdx] * 2;
 
         aClearBuffer(aList++, DMEM_LEFT_CH, DMEM_2CH_SIZE);
         D_8014C1B2 = 0; // voz "seca": sem reverb no controle

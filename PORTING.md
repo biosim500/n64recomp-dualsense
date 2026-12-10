@@ -130,8 +130,11 @@ Ainda em teste (v0.1 do mod `radio/`). O que se sabe até aqui:
 - **Armadilha do RSP.** O RSP do Recomp corta os endereços de DMA em 16 MB (`dram_addr &= 0xFFFFF8`), e a
   memória dos mods fica em `0x81000000+`.
   - Um `aSaveBuffer` para um array do mod escreve **por cima da RAM do jogo**.
-  - Grave sempre em memória do jogo. Aqui foi a metade de cima do buffer de áudio (`gAiBuffers`, `AIBUF_LEN`
-    amostras), que o jogo nunca usa inteiro.
+  - Grave sempre abaixo de `0x81000000`. O Recomp dá 8 MB ao jogo (`osMemSize`), e jogos de 4 MB (como o SF64)
+    deixam `0x80400000-0x80800000` livre (só a tela de erro usa o topo). Aqui usamos `0x80700000`. Na primeira
+    vez, confira se a faixa está zerada; se não estiver, desative.
+  - **Não** use a "sobra" de `gAiBuffers`: o SF64 atualiza o áudio 30x/s e ocupa ~2130 das 2720 amostras.
+    Gravar ali misturou o áudio inteiro do jogo no controle, todo picotado.
 - **Momento da leitura.** A lista de comandos só roda depois. Entregue o buffer de 2 atualizações atrás:
   o jogo gira 3 buffers, então ele já está pronto e ainda não foi reusado.
 - **Na DLL.** Leia a RDRAM com halfwords em `endereço ^ 2`.
