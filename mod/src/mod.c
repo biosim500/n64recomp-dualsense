@@ -10,6 +10,24 @@
 #include "functions.h"
 
 #define SFX_ROLLING_REFLECT 0x09007011
+// Sons usados como gatilho de vibracao (nomes NA_SE_* da decomp, include/sfx.h).
+// Descobertos com o gravador de eventos (analysis/analisar-eventos.ps1).
+#define SFX_LOCK_ON         0x49008027 // mira do tiro carregado travou num alvo
+#define SFX_LOCK_ON_LASER   0x09007029 // tiro carregado disparado
+#define SFX_GOLD_RING       0x49003013 // aureola dourada
+#define SFX_SHIELD_UPGRADE  0x49008015 // 3a aureola dourada: escudo maior
+#define SFX_SHIELD_RING     0x4900200E // aureola prateada
+#define SFX_SHIELD_RING_M   0x4900200D
+#define SFX_BOMB_GET        0x49002005
+#define SFX_ONE_UP          0x4900C024
+#define SFX_WING_OPEN       0x09000007 // asas abrindo: inicio da entrada no All-Range Mode (o _END vem ~1,7 s depois)
+#define SFX_EN_STAR_EXPL    0x2940F026 // chefe destruido
+#define SFX_EN_EXPLOSION_L  0x2940C00A // explosao grande
+#define SFX_PASS            0x19000001 // passou por dentro de um arco
+#define SFX_WARP_RING_1     0x19404038 // aneis do warp: _1.._7 = 0x19404038..0x1940463E
+#define SFX_WARP_RING_7     0x1940463E
+#define SFX_WARP_HOLE       0x1900602A // entrada no warp
+#define SFX_OB_ROCK_CRASH   0x19032056 // asteroide/rocha quebrando
 
 #define SIDE_LEFT  1
 #define SIDE_RIGHT 2
@@ -132,6 +150,114 @@ static void UpdateHdLoops(s32 playing, Player* player) {
     }
 }
 
+// ---------------- Pulsos agendados (sequencias como "tum-tum-tum") ----------------
+#define MAX_SCHED 8
+typedef struct { s32 frames, sides, freq, ampShape, ms; } SchedPulse;
+static SchedPulse sSched[MAX_SCHED];
+
+static void HdLater(s32 frames, s32 sides, s32 freq, s32 ampShape, s32 ms) {
+    s32 i;
+    if (frames <= 0) { ds_haptic(sides, freq, ampShape, ms); return; }
+    for (i = 0; i < MAX_SCHED; i++) {
+        if (sSched[i].frames == 0) {
+            sSched[i].frames = frames; sSched[i].sides = sides; sSched[i].freq = freq;
+            sSched[i].ampShape = ampShape; sSched[i].ms = ms;
+            return;
+        }
+    }
+}
+
+static void TickSched(void) {
+    s32 i;
+    for (i = 0; i < MAX_SCHED; i++) {
+        if ((sSched[i].frames > 0) && (--sSched[i].frames == 0)) {
+            if (sHD) ds_haptic(sSched[i].sides, sSched[i].freq, sSched[i].ampShape, sSched[i].ms);
+        }
+    }
+}
+
+// Notas subindo: n pulsos, cada um mais agudo (itens e recompensas).
+static void HdRising(s32 n, s32 amp) {
+    s32 i;
+    for (i = 0; i < n; i++) HdLater(i * 5, DS_BOTH, 160 + i * 70, DS_AMP(amp, DS_HAP_DECAY), 70);
+}
+
+// Vibracao por som (eventos descobertos com o gravador).
+static void SfxVibration(u32 sfxId, s32 dist) {
+    // Aneis do warp (Meteo e outros): 7 sons seguidos, cada um um pulso mais agudo e mais forte.
+    if ((sfxId >= SFX_WARP_RING_1) && (sfxId <= SFX_WARP_RING_7) &&
+        (sfxId == SFX_WARP_RING_1 + ((sfxId & 0xFF) - 0x38) * 0x101)) {
+        s32 n = (s32) (sfxId & 0xFF) - 0x38; // 0..6
+        if (sHD) {
+            ds_haptic(DS_BOTH, 140 + n * 30, DS_AMP(32 + n * 6, DS_HAP_DECAY), 110);
+            ds_haptic(DS_BOTH, 60, DS_AMP(20 + n * 4, DS_HAP_DECAY), 140);
+        } else ds_rumble(8000 + n * 3000, 10000 + n * 3000, 110);
+        return;
+    }
+    switch (sfxId) {
+        case SFX_WARP_HOLE: // entrada no warp: puxao grave que cresce e explode
+            if (sHD) {
+                ds_haptic(DS_BOTH, 35, DS_AMP(55, DS_HAP_FLAT), 500);
+                HdLater(10, DS_BOTH, 45, DS_AMP(80, DS_HAP_FLAT), 450);
+                HdLater(22, DS_BOTH, 30, DS_AMP(100, DS_HAP_DECAY), 800);
+                HdLater(22, DS_BOTH, 90, DS_AMP(70, DS_HAP_NOISE), 600);
+            } else ds_rumble(50000, 40000, 1200);
+            break;
+        case SFX_OB_ROCK_CRASH: { // asteroide quebrando: forte se perto, leve se longe
+            s32 amp = (dist > 0 && dist < 1500) ? 70 : 30;
+            if (sHD) {
+                ds_haptic(DS_BOTH, 50, DS_AMP(amp, DS_HAP_DECAY), 220);
+                ds_haptic(DS_BOTH, 110, DS_AMP(amp * 3 / 4, DS_HAP_NOISE), 200);
+            } else ds_rumble(amp * 500, amp * 300, 180);
+            break;
+        }
+        case SFX_LOCK_ON: // "clique" de mira travada
+            if (sHD) ds_haptic(DS_BOTH, 260, DS_AMP(30, DS_HAP_DECAY), 40); else ds_rumble(0, 14000, 40);
+            break;
+        case SFX_LOCK_ON_LASER: // tiro carregado: coice grave + estalo
+            if (sHD) {
+                ds_haptic(DS_BOTH, 80, DS_AMP(60, DS_HAP_DECAY), 150);
+                ds_haptic(DS_BOTH, 210, DS_AMP(30, DS_HAP_DECAY), 60);
+            } else ds_rumble(30000, 24000, 120);
+            break;
+        case SFX_GOLD_RING:
+            if (sHD) HdRising(2, 35); else ds_rumble(0, 20000, 90);
+            break;
+        case SFX_SHIELD_UPGRADE: case SFX_ONE_UP:
+            if (sHD) HdRising(3, 45); else ds_rumble(16000, 26000, 220);
+            break;
+        case SFX_SHIELD_RING: case SFX_SHIELD_RING_M: case SFX_BOMB_GET:
+            if (sHD) HdRising(2, 28); else ds_rumble(0, 16000, 80);
+            break;
+        case SFX_WING_OPEN: // All-Range Mode: onda que passa da esquerda para a direita
+            if (sHD) {
+                ds_haptic(DS_LEFT, 55, DS_AMP(40, DS_HAP_FLAT), 160);
+                HdLater(6, DS_RIGHT, 55, DS_AMP(40, DS_HAP_FLAT), 160);
+                HdLater(12, DS_BOTH, 45, DS_AMP(50, DS_HAP_DECAY), 250);
+            } else ds_rumble(26000, 20000, 300);
+            break;
+        case SFX_EN_STAR_EXPL: // chefe destruido: estrondo longo com segunda onda
+            if (sHD) {
+                ds_haptic(DS_BOTH, 32, DS_AMP(100, DS_HAP_DECAY), 900);
+                ds_haptic(DS_BOTH, 80, DS_AMP(85, DS_HAP_NOISE), 700);
+                HdLater(20, DS_BOTH, 40, DS_AMP(70, DS_HAP_DECAY), 600);
+            } else ds_rumble(65535, 50000, 900);
+            break;
+        case SFX_EN_EXPLOSION_L:
+            if (sHD) {
+                ds_haptic(DS_BOTH, 40, DS_AMP(65, DS_HAP_DECAY), 400);
+                ds_haptic(DS_BOTH, 100, DS_AMP(45, DS_HAP_NOISE), 300);
+            } else ds_rumble(40000, 25000, 300);
+            break;
+        case SFX_PASS: // arco: "whoosh" de vento
+            if (sHD) {
+                ds_haptic(DS_BOTH, 85, DS_AMP(50, DS_HAP_FLAT), 140);   // pressao do ar
+                ds_haptic(DS_BOTH, 160, DS_AMP(55, DS_HAP_NOISE), 260); // vento
+            } else ds_rumble(24000, 20000, 180);
+            break;
+    }
+}
+
 // ---------------- Vibracao ----------------
 static void UpdateRumble(void) {
     if (sHD) {
@@ -217,7 +343,8 @@ RECOMP_HOOK_RETURN("Display_Update") void dualsense_on_frame(void) {
             LogEvent(EVT_SCENE, gGameState, gPlayState);
             sLastScene = scene;
         }
-        if (inPlay && (gInputPress->button & START_BUTTON)) LogEvent(EVT_MARKER, 0, ShieldPct(player));
+        // Start para pausar vira marcador; o Start que tira da pausa nao.
+        if (inPlay && (gPlayState != PLAY_PAUSE) && (gInputPress->button & START_BUTTON)) LogEvent(EVT_MARKER, 0, ShieldPct(player));
     }
 
     if (inPlay) {
@@ -239,6 +366,7 @@ RECOMP_HOOK_RETURN("Display_Update") void dualsense_on_frame(void) {
     UpdateTriggers(playing, player);
     UpdateLightbar(inPlay, player);
     if (sHD) UpdateHdLoops(playing, player);
+    TickSched();
     UpdateRumble();
     if (sHitFlash > 0) sHitFlash--;
 
@@ -267,17 +395,17 @@ RECOMP_HOOK("Player_DamageWings") void dualsense_on_wing(Player* player, s32 sid
 // Todo reflexo de tiro durante o giro toca este som.
 RECOMP_HOOK("Audio_PlaySfx") void dualsense_on_sfx(u32 sfxId, f32* sfxSource, u8 token, f32* freqMod, f32* volMod,
                                                   s8* reverbAdd) {
-    if (sEventLog) {
-        // sfxSource = posicao do som relativa a camera; maior eixo serve de "distancia" aproximada.
-        s32 dist = 0;
-        if (sfxSource != NULL) {
-            f32 m = AbsF(sfxSource[0]);
-            if (AbsF(sfxSource[1]) > m) m = AbsF(sfxSource[1]);
-            if (AbsF(sfxSource[2]) > m) m = AbsF(sfxSource[2]);
-            dist = (m > 99999.0f) ? 99999 : (s32) m;
-        }
-        LogEvent(EVT_SFX, (s32) sfxId, ShieldPct(&gPlayer[0]) | (dist << 8));
+    // sfxSource = posicao do som relativa a camera; maior eixo serve de "distancia" aproximada.
+    // 0 = som sem posicao no mundo.
+    s32 dist = 0;
+    if (sfxSource != NULL) {
+        f32 m = AbsF(sfxSource[0]);
+        if (AbsF(sfxSource[1]) > m) m = AbsF(sfxSource[1]);
+        if (AbsF(sfxSource[2]) > m) m = AbsF(sfxSource[2]);
+        dist = (m > 99999.0f) ? 99999 : (s32) m;
     }
+    LogEvent(EVT_SFX, (s32) sfxId, ShieldPct(&gPlayer[0]) | (dist << 8));
+    if ((gGameState == GSTATE_PLAY) && (gPlayState > PLAY_INIT)) SfxVibration(sfxId, dist);
     if ((sfxId == SFX_ROLLING_REFLECT) && (sPendingDamage == 0)) {
         sReflectStep = 6;
     }

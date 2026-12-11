@@ -692,8 +692,10 @@ DLLEXPORT void ds_speaker_config(uint8_t* rdram, recomp_context* ctx) {
     sSpkWanted = want;
     sSpkVolume = vol;
     sSpkOutput = output;
-    // curva quadratica: o ouvido percebe melhor o ajuste nos volumes baixos
-    sSpkGain = (float)(vol * vol) / 10000.0f;
+    // curva quadratica: o ouvido percebe melhor o ajuste nos volumes baixos.
+    // As vozes do jogo vem bem abaixo do maximo digital; 100% = ganho 2,5x, e o limitador suave
+    // em ds_speaker_push segura os picos (nada passa do nivel maximo normal do alto-falante).
+    sSpkGain = 2.5f * (float)(vol * vol) / 10000.0f;
 }
 
 DLLEXPORT void ds_speaker_available(uint8_t* rdram, recomp_context* ctx) {
@@ -734,7 +736,14 @@ DLLEXPORT void ds_speaker_push(uint8_t* rdram, recomp_context* ctx) {
                 b = ((float)*(int16_t*)(rdram + (o ^ 2)) + (float)*(int16_t*)(rdram + ((o + 2) ^ 2))) * 0.5f;
             }
             s = (a + (b - a) * frac) / 32768.0f * gain;
-            if (s > 1.0f) s = 1.0f; else if (s < -1.0f) s = -1.0f;
+            // Limitador suave: ate 0,6 passa intacto; acima disso comprime em direcao a 1,0 sem "cortar".
+            {
+                float m = fabsf(s);
+                if (m > 0.6f) {
+                    m = 0.6f + 0.4f * tanhf((m - 0.6f) / 0.4f);
+                    s = (s < 0.0f) ? -m : m;
+                }
+            }
             if (fabsf(s) > peak) peak = fabsf(s);
             if (SpkFill() >= SPK_RING - 1) {
                 sSpkRead = (sSpkRead + 1) % SPK_RING; // fila cheia: descarta o mais antigo

@@ -22,7 +22,11 @@ $levels = @{ 0='Corneria'; 1='Meteo'; 2='Sector X'; 3='Area 6'; 5='Sector Y'; 6=
              17='Bolse'; 18='Sector Z'; 19='Venom 2'; 20='Versus'; 77='Warp' }
 $forms = @{ 0='Arwing'; 1='Landmaster'; 2='Blue Marine'; 3='a pe' }
 # Sons que o mod ja transforma em vibracao (para separar o que e novo)
-$jaVibra = @('NA_SE_ROLLING_REFLECT')
+$jaVibra = @('NA_SE_ROLLING_REFLECT', 'NA_SE_LOCK_ON', 'NA_SE_LOCK_ON_LASER', 'NA_SE_GOLD_RING', 'NA_SE_SHIELD_UPGRADE',
+              'NA_SE_SHIELD_RING', 'NA_SE_SHIELD_RING_M', 'NA_SE_BOMB_GET', 'NA_SE_ONE_UP', 'NA_SE_WING_OPEN',
+              'NA_SE_EN_STAR_EXPLOSION', 'NA_SE_EN_EXPLOSION_L', 'NA_SE_PASS', 'NA_SE_WARP_HOLE', 'NA_SE_OB_ROCK_CRASH',
+              'NA_SE_WARP_RING_1', 'NA_SE_WARP_RING_2', 'NA_SE_WARP_RING_3', 'NA_SE_WARP_RING_4', 'NA_SE_WARP_RING_5',
+              'NA_SE_WARP_RING_6', 'NA_SE_WARP_RING_7')
 
 function Get-Name([uint32]$id) { if ($sfx.ContainsKey($id)) { $sfx[$id] } else { ('0x{0:X8}' -f $id) } }
 function Get-Ctx([int]$a) {
@@ -33,7 +37,7 @@ function Get-Ctx([int]$a) {
 }
 function Describe($e) {
     switch ($e.kind) {
-        1 { $d = [int]$e.b -shr 8; "som  $(Get-Name $e.id)  (dist $d)" }
+        1 { $d = [int]$e.b -shr 8; $w = if ($d -eq 0) { "sem posicao" } else { "dist $d" }; "som  $(Get-Name $e.id)  ($w)" }
         2 { "DANO $($e.id) (direcao $($e.b))" }
         3 { "ASA  dano $($e.id) (lado $($e.b))" }
         4 { "BOMBA (restam $($e.b))" }
@@ -59,7 +63,8 @@ foreach ($g in ($rows | Where-Object kind -eq 1 | Group-Object { Get-Ctx $_.a })
     $out.Add(("{0,6} {1,6}  {2}" -f "vezes", "perto", "som"))
     $g.Group | Group-Object id | Sort-Object Count -Descending | Select-Object -First $Top | ForEach-Object {
         $name = Get-Name ([uint32]$_.Name)
-        $near = @($_.Group | Where-Object { ($_.b -shr 8) -lt $Perto }).Count
+        # dist 0 = som sem posicao no mundo (interface, voz, som "global"): nao conta como perto
+        $near = @($_.Group | Where-Object { $d = $_.b -shr 8; ($d -gt 0) -and ($d -lt $Perto) }).Count
         $tag = if ($jaVibra -contains $name) { "  [ja vibra]" } else { "" }
         $out.Add(("{0,6} {1,6}  {2}{3}" -f $_.Count, $near, $name, $tag))
     }
