@@ -1,6 +1,6 @@
 [manifest]
 id = "sf64_dualsense_radio"
-version = "0.1.0"
+version = "0.2.0"
 display_name = "Radio no DualSense"
 description = """
 Toca as vozes do radio (Falco, Peppy, Slippy, ROM, inimigos...) no alto-falante ou no fone do DualSense.
@@ -11,7 +11,7 @@ short_description = "Vozes do radio no alto-falante do DualSense."
 authors = [ "biosim" ]
 game_id = "sf64"
 minimum_recomp_version = "1.0.0"
-dependencies = [ "sf64_dualsense:0.4.0" ]
+dependencies = [ "sf64_dualsense:0.5.0" ]
 
 [inputs]
 elf_path = "build/mod.elf"
@@ -38,7 +38,7 @@ max = 100
 step = 5
 precision = 0
 percent = true
-default = 60
+default = 80
 
 [[manifest.config_options]]
 id = "output"

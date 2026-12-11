@@ -8,6 +8,7 @@ Adds PS5 DualSense support to **Starfox 64: Recompiled**.
 | Lightbar | Shows your shield: green → yellow → red. Pulses when shields are critical, flashes white on hits, blinks red when you go down. Resets to blue when the game closes. |
 | Directional rumble | Hits on the left wing rumble the left side, right wing the right side. Also: laser shots, reflecting shots with a barrel roll, smart bombs, and a heartbeat at low shields. |
 | HD haptics (USB only) | Uses the DualSense voice-coil actuators for detailed vibration. Falls back to classic rumble when unavailable. |
+| Every level | Each level has its own effects: bosses, hazards, the Landmaster and Blue Marine, lock-on and charged shots, items, warp rings, countdowns, and both Venom routes and endings. |
 | Radio on the controller | Optional second mod: Falco, Peppy, Slippy and the others talk through the DualSense speaker or a headset plugged into the controller. |
 
 ## Install
