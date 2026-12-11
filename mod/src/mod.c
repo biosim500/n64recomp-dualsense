@@ -247,7 +247,9 @@ static void ReadConfig(void) {
 
 static s32 ShieldPct(Player* player) {
     s32 maxShields = Play_GetMaxShields();
-    s32 pct = (maxShields > 0) ? (player->shields * 100) / maxShields : 0;
+    s32 pct;
+    if (player == NULL) return 0; // gPlayer so existe durante a partida
+    pct = (maxShields > 0) ? (player->shields * 100) / maxShields : 0;
     return (pct < 0) ? 0 : (pct > 100) ? 100 : pct;
 }
 
@@ -1266,6 +1268,7 @@ static void UpdateRumble(void) {
 
 static s32 EventCtx(void) {
     Player* p = &gPlayer[0];
+    if (p == NULL) return gCurrentLevel & 0xFF; // menus: ainda nao ha jogador
     return (gCurrentLevel & 0xFF) | ((p->form & 0xFF) << 8) | ((p->state & 0xFF) << 16);
 }
 
@@ -1282,7 +1285,7 @@ static f32 AbsF(f32 v) {
 // Uma vez por frame, depois que o jogo atualizou tudo.
 RECOMP_HOOK_RETURN("Display_Update") void dualsense_on_frame(void) {
     Player* player = &gPlayer[0];
-    s32 inPlay = (gGameState == GSTATE_PLAY) && (gPlayState > PLAY_INIT);
+    s32 inPlay = (gGameState == GSTATE_PLAY) && (gPlayState > PLAY_INIT) && (gPlayer != NULL);
     s32 playing = inPlay && (player->state != PLAYERSTATE_DOWN);
 
     sFrame++;
@@ -1319,7 +1322,7 @@ RECOMP_HOOK_RETURN("Display_Update") void dualsense_on_frame(void) {
     UpdateLightbar(inPlay, player);
     if (sHD) UpdateHdLoops(playing, player);
     if (!inPlay) { sChargeLeft = 0; sBossHeart = 0; sEscape = 0; sBrain = 0; }
-    if (player->state == PLAYERSTATE_LEVEL_COMPLETE) sEscape = 0;
+    if (inPlay && (player->state == PLAYERSTATE_LEVEL_COMPLETE)) sEscape = 0;
     UpdateBossHeart();
     UpdateChargeLoop();
     UpdateHeatLoop(playing, player);
@@ -1361,8 +1364,8 @@ RECOMP_HOOK("Audio_PlaySfx") void dualsense_on_sfx(u32 sfxId, f32* sfxSource, u8
         if (AbsF(sfxSource[2]) > m) m = AbsF(sfxSource[2]);
         dist = (m > 99999.0f) ? 99999 : (s32) m;
     }
-    LogEvent(EVT_SFX, (s32) sfxId, ShieldPct(&gPlayer[0]) | (dist << 8));
-    if ((gGameState == GSTATE_PLAY) && (gPlayState > PLAY_INIT)) SfxVibration(sfxId, dist);
+    if (sEventLog) LogEvent(EVT_SFX, (s32) sfxId, ShieldPct(gPlayer) | (dist << 8));
+    if ((gGameState == GSTATE_PLAY) && (gPlayState > PLAY_INIT) && (gPlayer != NULL)) SfxVibration(sfxId, dist);
     if ((sfxId == SFX_ROLLING_REFLECT) && (sPendingDamage == 0)) {
         sReflectStep = 6;
     }

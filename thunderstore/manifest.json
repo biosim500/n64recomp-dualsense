@@ -1,6 +1,6 @@
 {
     "name": "DualSense_Features",
-    "version_number": "0.5.0",
+    "version_number": "0.5.1",
     "website_url": "",
     "description": "DualSense support: adaptive triggers, shield lightbar, HD haptics for every level (bosses, Landmaster, Blue Marine) and radio voices on the controller speaker.",
     "dependencies": []
